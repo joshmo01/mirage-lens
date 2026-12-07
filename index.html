@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mirage Lens</title>
+<meta name="description" content="On-device image understanding and document reading with Cactus Mirage.">
+<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mirage Lens">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icons/icon-192.png" alt=""><div><b>Mirage Lens</b><small id="modelStatus">Model not loaded</small></div></div>
+  <button id="infoBtn" class="icon-btn" aria-label="About">i</button>
+</header>
+
+<div id="loadBar" class="loadbar hidden"><div id="loadFill"></div><span id="loadText"></span></div>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-mode="scene" role="tab">📷 Scene</button>
+  <button class="tab" data-mode="doc" role="tab">📄 Document</button>
+</nav>
+
+<main>
+  <section class="stage" id="stage">
+    <video id="video" playsinline muted autoplay class="hidden"></video>
+    <img id="photo" class="hidden" alt="Selected image">
+    <canvas id="overlay"></canvas>
+    <div id="placeholder" class="placeholder">
+      <p id="phText">Point the camera at something, or pick a photo.</p>
+    </div>
+    <div id="busy" class="busy hidden"><span class="spinner"></span><span id="busyText">Analysing…</span></div>
+  </section>
+
+  <div class="controls btnrow">
+    <button id="camBtn" class="btn">Start camera</button>
+    <button id="shotBtn" class="btn primary hidden">Capture</button>
+    <label class="btn" id="pickLbl">Choose photo<input id="fileIn" type="file" accept="image/*" hidden></label>
+    <label class="btn" id="snapLbl">Take photo<input id="snapIn" type="file" accept="image/*" capture="environment" hidden></label>
+  </div>
+  <div class="controls small">
+    <label class="toggle" id="liveWrap"><input type="checkbox" id="liveChk"> Live (re-analyse continuously)</label>
+    <label id="langWrap">Language
+      <select id="langSel"><option value="">English</option><option value="de">Deutsch</option><option value="fr">Français</option><option value="es">Español</option><option value="it">Italiano</option><option value="nl">Nederlands</option><option value="pl">Polski</option></select>
+    </label>
+    <label class="toggle" id="masksWrap"><input type="checkbox" id="masksChk" checked> Masks</label>
+    <label class="toggle"><input type="checkbox" id="textBoxChk" checked> Text boxes</label>
+  </div>
+
+  <p id="timing" class="timing"></p>
+  <p id="error" class="error hidden"></p>
+
+  <!-- Scene results -->
+  <section id="sceneOut" class="results hidden">
+    <div class="card"><h3>Description</h3><p id="caption" class="caption"></p><div id="sceneChips" class="chips"></div></div>
+    <div class="card"><h3>Objects <span id="objCount" class="muted"></span></h3><ul id="objList" class="list"></ul></div>
+    <div class="card" id="textCard"><h3>Text found <span class="muted">(Latin script only)</span></h3><ul id="textList" class="list mono"></ul></div>
+    <div class="card" id="relCard"><h3>Relations</h3><ul id="relList" class="list"></ul></div>
+    <div class="card"><h3>Reasoning</h3><ol id="reasonList" class="list"></ol></div>
+    <div class="card">
+      <h3>Ask a question <span class="muted">(Mirage form)</span></h3>
+      <p class="muted">Give choices and Mirage scores each one. Example: "What animal?" with choices "cat, dog, bear".</p>
+      <input id="qName" placeholder="Field name, e.g. animal" value="answer">
+      <input id="qChoices" placeholder="Choices, comma separated" value="yes, no">
+      <button id="askBtn" class="btn">Ask</button>
+      <div id="askOut"></div>
+    </div>
+  </section>
+
+  <!-- Document results -->
+  <section id="docOut" class="results hidden">
+    <div class="card warn"><b>Read carefully:</b> OCR reads Latin script only (no Hindi, Marathi or other Indic scripts). Fields below are model output plus text rules and can be wrong. Verify against the original before relying on them.</div>
+    <div class="card"><h3>Document type</h3><div id="docType"></div></div>
+    <div class="card"><h3>Key fields</h3><table id="fieldTable" class="kv"></table></div>
+    <div class="card"><h3>IDs and amounts found</h3><div id="entities"></div></div>
+    <div class="card"><h3>Text lines <span class="muted">(reading order)</span></h3><ol id="lineList" class="list mono"></ol></div>
+    <div class="card">
+      <h3>Custom extraction <span class="muted">(Mirage extract schema)</span></h3>
+      <p class="muted">Edit the form and run it. Field kinds: <code>{"enum":[…]}</code>, <code>{"type":"integer","minimum":0,"maximum":9}</code>, <code>{"type":"string"}</code>. Mirage's free-text fields are weak on documents; choices work best.</p>
+      <textarea id="schemaIn" rows="7" spellcheck="false"></textarea>
+      <button id="extractBtn" class="btn">Run extraction</button>
+      <div id="extractOut"></div>
+    </div>
+  </section>
+
+  <section id="exportBar" class="controls hidden">
+    <button id="copyBtn" class="btn">Copy JSON</button>
+    <button id="shareBtn" class="btn">Share</button>
+    <button id="dlBtn" class="btn">Download JSON</button>
+    <button id="rawBtn" class="btn">Show raw JSON</button>
+  </section>
+  <pre id="rawJson" class="raw hidden"></pre>
+</main>
+
+<dialog id="about">
+  <h2>About Mirage Lens</h2>
+  <p>Runs <a href="https://huggingface.co/Cactus-Compute/mirage" target="_blank" rel="noopener">Cactus Mirage</a> (51M parameters, 22 MB, 2-bit) entirely on this device using the official Cactus WebAssembly engine. Photos never leave the phone.</p>
+  <p>The model (about 21.6 MB) downloads once from Hugging Face and is cached. After that the app works offline.</p>
+  <ul>
+    <li>OCR reads Latin script only.</li>
+    <li>Object names, masks and fields are predictions and can be wrong (it may call a cat a bear).</li>
+    <li>Aadhaar numbers are always masked to the last 4 digits.</li>
+  </ul>
+  <p id="aboutProv" class="muted"></p>
+  <p class="muted">Model and engine: Apache-2.0, © Cactus Compute.</p>
+  <div class="controls"><button id="clearCache" class="btn">Delete cached model</button><button id="closeAbout" class="btn primary">Close</button></div>
+</dialog>
+
+<canvas id="grab" class="hidden"></canvas>
+<script src="docparse.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
